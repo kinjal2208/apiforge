@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🚀 APIForge Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial;
+            margin: 40px;
+            background: #f4f6f9;
+        }
+
+        h1 { margin-bottom: 5px; }
+
+        .card {
+            background: white;
+            padding: 20px;
+            margin-bottom: 25px;
+            border-radius: 8px;
+            box-shadow: 0px 2px 8px rgba(0,0,0,0.08);
+        }
+
+        input {
+            padding: 8px;
+            margin-right: 10px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            padding: 8px 14px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+        }
+
+        .primary { background: #2563eb; color: white; }
+        .dark { background: #111827; color: white; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+        }
+
+        .status-up { color: green; font-weight: bold; }
+        .status-down { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<h1>🚀 APIForge Monitor</h1>
+<p>Automatic API monitoring with grading, alerts & analytics</p>
+
+<div class="card">
+    <h3>Create Monitor</h3>
+    <input id="name" placeholder="Monitor name">
+    <input id="url" placeholder="API URL (https://...)">
+    <input id="interval" type="number" value="60" min="5">
+    <button class="primary" onclick="createMonitor()">Add</button>
+</div>
+
+<div class="card">
+    <h3>Monitors</h3>
+    <button class="dark" onclick="loadMonitors()">Refresh</button>
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>URL</th>
+                <th>Interval</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody id="monitorTable"></tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>Latest History</h3>
+    <button class="dark" onclick="loadHistory()">Refresh</button>
+    <pre id="historyBox"></pre>
+</div>
+
+<div class="card">
+    <h3>⚠ Live Alerts</h3>
+    <button class="dark" onclick="loadAlerts()">Refresh</button>
+    <pre id="alertBox"></pre>
+</div>
+
+<div class="card">
+    <h3>📊 Performance Trend (Last 6 Hours)</h3>
+    <canvas id="trendChart"></canvas>
+</div>
+
+<script>
+let chart;
+
+async function createMonitor() {
+    const name = document.getElementById("name").value;
+    const url = document.getElementById("url").value;
+    const interval = document.getElementById("interval").value;
+
+    const res = await fetch("/monitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            name: name,
+            url: url,
+            interval_seconds: parseInt(interval)
+        })
+    });
+
+    if (!res.ok) {
+        alert("Invalid input");
+        return;
+    }
+
+    alert("Monitor created!");
+    loadMonitors();
+}
+
+async function loadMonitors() {
+    const res = await fetch("/monitors");
+    const data = await res.json();
+
+    const table = document.getElementById("monitorTable");
+    table.innerHTML = "";
+
+    data.forEach(m => {
+        const statusClass = m.last_status === "UP" ? "status-up" : "status-down";
+        table.innerHTML += `
+            <tr>
+                <td>${m.name}</td>
+                <td>${m.url}</td>
+                <td>${m.interval_seconds}s</td>
+                <td class="${statusClass}">${m.last_status || "—"}</td>
+            </tr>
+        `;
+    });
+}
+
+async function loadHistory() {
+    const res = await fetch("/history");
+    const data = await res.json();
+
+    document.getElementById("historyBox").textContent =
+        JSON.stringify(data, null, 2);
+
+    updateChart(data);
+}
+
+async function loadAlerts() {
+    const res = await fetch("/alerts");
+    const data = await res.json();
+
+    document.getElementById("alertBox").textContent =
+        JSON.stringify(data, null, 2);
+}
+
+function updateChart(data) {
+    const labels = data.map(d =>
+        new Date(d.created_at).toLocaleTimeString()
+    );
+
+    const scores = data.map(d => d.total_score);
+    const times = data.map(d => d.response_time_seconds);
+
+    if (chart) chart.destroy();
+
+    const ctx = document.getElementById("trendChart");
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: "Score",
+                    data: scores,
+                    borderColor: "blue",
+                    fill: false
+                },
+                {
+                    label: "Response Time (s)",
+                    data: times,
+                    borderColor: "red",
+                    fill: false
+                }
+            ]
+        }
+    });
+}
+
+loadMonitors();
+loadHistory();
+loadAlerts();
+
+setInterval(() => {
+    loadHistory();
+    loadAlerts();
+}, 10000);
+</script>
+
+</body>
+</html>
